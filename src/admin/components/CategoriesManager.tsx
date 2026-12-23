@@ -112,14 +112,14 @@ export function CategoriesManager({ categories, onRefresh, onNotify }: Categorie
 
       <div className="bg-surface border border-outline rounded-md divide-y divide-outline">
         {active.map((cat, idx) => (
-          <div key={cat.id} className="p-4 flex items-center justify-between gap-3">
+          <div key={cat.id} className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             {editingId === cat.id ? (
-              <div className="flex items-center gap-2 flex-1">
+              <div className="flex flex-wrap items-center gap-2 flex-1">
                 <input
                   type="text"
                   value={editingName}
                   onChange={(e) => setEditingName(e.target.value)}
-                  className="px-3 py-1.5 border border-outline-strong rounded text-sm flex-1"
+                  className="px-3 py-1.5 border border-outline-strong rounded text-sm flex-1 min-w-[160px]"
                 />
                 <button
                   type="button"
@@ -137,7 +137,7 @@ export function CategoriesManager({ categories, onRefresh, onNotify }: Categorie
                   setEditingId(cat.id);
                   setEditingName(cat.name);
                 }}
-                className="text-left font-title text-sm font-bold text-on-surface hover:text-primary"
+                className="text-left font-title text-sm font-bold text-on-surface hover:text-primary break-words"
               >
                 {cat.name}
                 {!cat.isVisible && (
@@ -148,7 +148,7 @@ export function CategoriesManager({ categories, onRefresh, onNotify }: Categorie
               </button>
             )}
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => handleReorder(idx, -1)}

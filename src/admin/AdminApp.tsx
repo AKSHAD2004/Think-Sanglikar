@@ -425,9 +425,9 @@ export default function AdminApp() {
   ];
 
   return (
-    <div className="min-h-screen bg-surface-ground flex flex-col md:flex-row">
+    <div className="min-h-screen bg-surface-ground flex flex-col md:flex-row overflow-x-hidden">
       {/* Sidebar */}
-      <aside className="md:w-64 bg-surface border-b md:border-b-0 md:border-r border-outline shrink-0">
+      <aside className="md:w-64 bg-surface border-b md:border-b-0 md:border-r border-outline shrink-0 sticky top-0 z-30 md:static">
         <div className="px-4 py-3.5 border-b border-outline flex items-center justify-between">
           <div>
             <span className="font-headline text-base font-bold text-primary block">
@@ -500,7 +500,7 @@ export default function AdminApp() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto">
+      <main className="flex-1 min-w-0 p-3 sm:p-6 max-w-6xl w-full mx-auto">
         <header className="mb-6">
           <h1 className="font-headline text-xl font-bold text-on-surface">
             {navItems.find((n) => n.id === activeTab)?.label}

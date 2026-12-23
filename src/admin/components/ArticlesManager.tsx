@@ -271,19 +271,19 @@ export function ArticlesManager({
   return (
     <div className="flex flex-col gap-5">
       {/* Toolbar */}
-      <div className="bg-surface border border-outline rounded-md p-4 flex flex-wrap items-center gap-3 justify-between">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
+      <div className="bg-surface border border-outline rounded-md p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1">
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="लेख शोधा (Search)..."
-            className="px-3 py-2 border border-outline-strong rounded text-sm bg-surface min-w-[200px]"
+            className="w-full sm:w-auto sm:min-w-[200px] px-3 py-2 border border-outline-strong rounded text-sm bg-surface"
           />
           <select
             value={filterCat}
             onChange={(e) => setFilterCat(e.target.value)}
-            className="px-3 py-2 border border-outline-strong rounded text-sm bg-surface"
+            className="w-full sm:w-auto px-3 py-2 border border-outline-strong rounded text-sm bg-surface"
           >
             <option value="all">सर्व श्रेणी (All Categories)</option>
             {activeCategories.map((c) => (
@@ -295,7 +295,7 @@ export function ArticlesManager({
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as 'all' | 'published' | 'draft')}
-            className="px-3 py-2 border border-outline-strong rounded text-sm bg-surface"
+            className="w-full sm:w-auto px-3 py-2 border border-outline-strong rounded text-sm bg-surface"
           >
             <option value="all">सर्व स्थिती (All Status)</option>
             <option value="published">प्रकाशित (Published)</option>
@@ -306,7 +306,7 @@ export function ArticlesManager({
         <button
           type="button"
           onClick={() => setEditing(makeEmptyForm(activeCategories, activeArticles.length + 1))}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-on-primary text-xs font-semibold rounded hover:bg-primary-hover"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 bg-primary text-on-primary text-xs font-semibold rounded hover:bg-primary-hover"
         >
           <Plus className="w-4 h-4" />
           <span>नवीन लेख जोडा (Add Article)</span>
@@ -362,7 +362,7 @@ export function ArticlesManager({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleReorder(idx, -1)}
@@ -418,8 +418,8 @@ export function ArticlesManager({
 
       {/* Editor Modal */}
       {editing && (
-        <div className="fixed inset-0 z-50 bg-on-surface/50 flex items-center justify-center p-3 sm:p-6">
-          <div className="w-full max-w-4xl max-h-[92vh] bg-surface border border-outline rounded-md shadow-xl flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-on-surface/50 flex items-center justify-center p-0 sm:p-6">
+          <div className="w-full h-full sm:h-auto sm:max-w-4xl sm:max-h-[92vh] bg-surface border-0 sm:border sm:border-outline sm:rounded-md shadow-xl flex flex-col overflow-hidden">
             <div className="px-5 py-3.5 border-b border-outline bg-surface-ground flex items-center justify-between">
               <h2 className="font-headline text-base font-bold text-on-surface">
                 लेख संपादक (Article Editor)

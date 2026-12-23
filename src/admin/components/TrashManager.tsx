@@ -85,9 +85,9 @@ export function TrashManager({
               </h3>
               <div className="divide-y divide-outline">
                 {deletedArticles.map((a) => (
-                  <div key={a.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <div key={a.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <span className="text-sm font-semibold truncate">{a.title}</span>
-                    <div className="flex gap-2 shrink-0">
+                    <div className="flex flex-wrap gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleRestore('article', a.slug || a.id)}
@@ -122,9 +122,9 @@ export function TrashManager({
               </h3>
               <div className="divide-y divide-outline">
                 {deletedCategories.map((c) => (
-                  <div key={c.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <div key={c.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <span className="text-sm font-semibold">{c.name}</span>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => handleRestore('category', c.id)}
@@ -155,11 +155,11 @@ export function TrashManager({
               </h3>
               <div className="divide-y divide-outline">
                 {deletedMedia.map((m) => (
-                  <div key={m.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <div key={m.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <span className="text-sm font-semibold truncate">
                       {m.altText || m.filePath}
                     </span>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => handleRestore('media', m.id)}

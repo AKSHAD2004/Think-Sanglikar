@@ -244,7 +244,7 @@ export function SiteSettingsManager({
         </h3>
         <div className="space-y-3">
           {form.socialLinks.map((soc, idx) => (
-            <div key={soc.id} className="flex flex-wrap items-center gap-2">
+            <div key={soc.id} className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 sm:p-0 border sm:border-0 border-outline rounded">
               <input
                 type="text"
                 value={soc.network}
@@ -253,7 +253,7 @@ export function SiteSettingsManager({
                   next[idx] = { ...soc, network: e.target.value };
                   setForm({ ...form, socialLinks: next });
                 }}
-                className="w-32 px-3 py-1.5 border border-outline-strong rounded text-sm"
+                className="w-full sm:w-32 px-3 py-1.5 border border-outline-strong rounded text-sm"
               />
               <input
                 type="url"
@@ -264,7 +264,7 @@ export function SiteSettingsManager({
                   next[idx] = { ...soc, url: e.target.value };
                   setForm({ ...form, socialLinks: next });
                 }}
-                className="flex-1 px-3 py-1.5 border border-outline-strong rounded text-sm"
+                className="w-full sm:flex-1 px-3 py-1.5 border border-outline-strong rounded text-sm"
               />
               <label className="inline-flex items-center gap-1 text-xs">
                 <input
@@ -308,7 +308,7 @@ export function SiteSettingsManager({
             </button>
           </div>
           {form.menuItems.map((m, idx) => (
-            <div key={m.id} className="flex flex-wrap items-center gap-2">
+            <div key={m.id} className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 p-2.5 sm:p-0 border sm:border-0 border-outline rounded">
               <input
                 type="text"
                 value={m.label}
@@ -317,7 +317,7 @@ export function SiteSettingsManager({
                   next[idx] = { ...m, label: e.target.value };
                   setForm({ ...form, menuItems: next });
                 }}
-                className="w-40 px-2.5 py-1.5 border border-outline-strong rounded text-sm"
+                className="w-full sm:w-40 px-2.5 py-1.5 border border-outline-strong rounded text-sm"
               />
               <select
                 value={m.action}
@@ -329,7 +329,7 @@ export function SiteSettingsManager({
                   };
                   setForm({ ...form, menuItems: next });
                 }}
-                className="px-2.5 py-1.5 border border-outline-strong rounded text-sm bg-surface"
+                className="w-full sm:w-auto px-2.5 py-1.5 border border-outline-strong rounded text-sm bg-surface"
               >
                 <option value="contact">Contact Modal</option>
                 <option value="privacy">Privacy Modal</option>
@@ -345,7 +345,7 @@ export function SiteSettingsManager({
                     next[idx] = { ...m, url: e.target.value };
                     setForm({ ...form, menuItems: next });
                   }}
-                  className="flex-1 px-2.5 py-1.5 border border-outline-strong rounded text-sm"
+                  className="w-full sm:flex-1 px-2.5 py-1.5 border border-outline-strong rounded text-sm"
                 />
               )}
               <button
