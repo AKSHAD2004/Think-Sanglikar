@@ -1,0 +1,6 @@
+{
+  "name": "ThinkSanglikar",
+  "description": "एक पाऊल समृद्ध सांगली च्या दिशेने! सांगलीचा इतिहास, पर्यटन स्थळे, व्यक्तीविशेष आणि बातम्यांचे मराठी पोर्टल.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

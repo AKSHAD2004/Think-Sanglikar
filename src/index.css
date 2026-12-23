@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #b11621;
+  --color-primary-hover: #91121b;
+  --color-on-primary: #ffffff;
+  --color-amber: #ff9e06;
+  --color-amber-hover: #f09200;
+  --color-amber-deep: #673d00;
+  --color-surface: #ffffff;
+  --color-on-surface: #192a3d;
+  --color-surface-ground: #fafbfc;
+  --color-surface-trending: #e0e3e8;
+  --color-surface-footer: #f2f5f7;
+  --color-on-surface-variant: #3a4f66;
+  --color-on-surface-muted: #5d728a;
+  --color-outline: #e2e8f0;
+  --color-outline-strong: #cbd5e1;
+
+  --font-headline: "Hind", system-ui, -apple-system, sans-serif;
+  --font-title: "Hind", system-ui, -apple-system, sans-serif;
+  --font-body: "Hind", system-ui, -apple-system, sans-serif;
+  --font-label: "Hind", system-ui, -apple-system, sans-serif;
+
+  --text-headline-lg: 1.75rem;
+  --text-headline-lg--line-height: 2.25rem;
+  --text-headline-md: 1.375rem;
+  --text-headline-md--line-height: 1.875rem;
+  --text-title-md: 1.125rem;
+  --text-title-md--line-height: 1.625rem;
+  --text-title-sm: 0.9375rem;
+  --text-title-sm--line-height: 1.375rem;
+  --text-body-md: 0.9375rem;
+  --text-body-md--line-height: 1.5rem;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-label-md: 0.75rem;
+  --text-label-md--line-height: 1rem;
+  --text-label-sm: 0.75rem;
+  --text-label-sm--line-height: 0.875rem;
+
+  --radius-sm: 2px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --transition-duration-state: 150ms;
+  --ease-state: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-surface-ground);
+    color: var(--color-on-surface);
+    font-family: var(--font-body);
+    overflow-x: hidden;
+  }
+
+  button,
+  a {
+    cursor: pointer;
+  }
+}
+
+.article-prose p + p {
+  margin-top: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
