@@ -22,6 +22,8 @@ import {
 import { auth, db, isFirebaseConfigured } from '../lib/firebase';
 import { mapDocArticle } from '../lib/contentStore';
 import {
+  DEFAULT_ARTICLES,
+  DEFAULT_CATEGORIES,
   DEFAULT_INTRO_SETTINGS,
   DEFAULT_SITE_SETTINGS,
 } from '../data/defaults';
@@ -52,6 +54,7 @@ type AdminTab =
 export default function AdminApp() {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -204,11 +207,29 @@ export default function AdminApp() {
     }
   }, [isAdmin, loadAllAdminData]);
 
+  const enterDemoMode = useCallback(() => {
+    setIsDemoMode(true);
+    setAuthError(null);
+    setArticles(DEFAULT_ARTICLES);
+    setCategories(DEFAULT_CATEGORIES);
+    setMedia([]);
+    setMessages([]);
+    setIntro(DEFAULT_INTRO_SETTINGS);
+    setSite(DEFAULT_SITE_SETTINGS);
+  }, []);
+
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
+    if (
+      email.trim().toLowerCase() === 'demo@thinksanglikar.in' &&
+      password === 'Demo@1234'
+    ) {
+      enterDemoMode();
+      return;
+    }
     if (!isFirebaseConfigured || !auth) {
       setAuthError(
-        'लॉगिन करण्यासाठी कृपया .env.local किंवा Vercel मध्ये VITE_FIREBASE_* सेट करा.'
+        'लॉगिन करण्यासाठी कृपया .env.local किंवा Vercel मध्ये VITE_FIREBASE_* सेट करा किंवा डेमो लॉगिन वापरा.'
       );
       return;
     }
@@ -235,6 +256,10 @@ export default function AdminApp() {
   };
 
   const handleLogout = async () => {
+    if (isDemoMode) {
+      setIsDemoMode(false);
+      return;
+    }
     if (!auth) return;
     await signOut(auth);
     setUser(null);
@@ -265,7 +290,7 @@ export default function AdminApp() {
     );
   }
 
-  if (!user || !isAdmin) {
+  if ((!user || !isAdmin) && !isDemoMode) {
     return (
       <div className="min-h-screen bg-surface-ground flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-surface border border-outline rounded-md shadow-sm p-6 flex flex-col gap-5">
@@ -381,6 +406,21 @@ export default function AdminApp() {
                   संकेतस्थळ पाहा →
                 </a>
               </div>
+
+              <div className="mt-2 pt-3 border-t border-outline text-xs flex flex-col gap-2">
+                <div className="text-on-surface-muted">
+                  <span className="font-semibold text-on-surface">डेमो खाते (Dummy Demo Login):</span>{' '}
+                  <code className="bg-surface-ground px-1 rounded">demo@thinksanglikar.in</code> /{' '}
+                  <code className="bg-surface-ground px-1 rounded">Demo@1234</code>
+                </div>
+                <button
+                  type="button"
+                  onClick={enterDemoMode}
+                  className="w-full py-2 border border-outline-strong bg-surface-ground text-on-surface font-semibold rounded hover:border-primary hover:text-primary transition-colors"
+                >
+                  डेमो डॅशबोर्ड उघडा (Open Demo Dashboard)
+                </button>
+              </div>
             </form>
           )}
         </div>
@@ -479,7 +519,14 @@ export default function AdminApp() {
           <h1 className="font-headline text-xl font-bold text-on-surface">
             {navItems.find((n) => n.id === activeTab)?.label}
           </h1>
-          <p className="text-xs text-on-surface-muted">{user.email}</p>
+          <p className="text-xs text-on-surface-muted">
+            {isDemoMode ? 'demo@thinksanglikar.in (डेमो मोड / Local Preview)' : user?.email}
+          </p>
+          {isDemoMode && (
+            <div className="mt-2 p-2.5 bg-amber/15 border border-amber text-amber-deep text-xs rounded">
+              डेमो मोड (Demo Mode): हा फक्त स्थानिक पूर्वावलोकन आहे. Firebase डेटाबेसमध्ये सेव्ह करण्यासाठी अधिकृत प्रशासक खात्याने लॉगिन करा.
+            </div>
+          )}
         </header>
 
         {activeTab === 'dashboard' && (

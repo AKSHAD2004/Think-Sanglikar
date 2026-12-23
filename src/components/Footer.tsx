@@ -76,6 +76,12 @@ export function Footer({ site, onGoHome, onOpenModal, onSocialClick }: FooterPro
                 </button>
               );
             })}
+            <a
+              href="/admin"
+              className="font-label text-xs font-semibold uppercase text-on-surface hover:text-primary transition-colors"
+            >
+              ADMIN LOGIN
+            </a>
           </div>
         </div>
 
