@@ -1,5 +1,13 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  User,
+} from 'firebase/auth';
+import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
+import {
   FileText,
   FolderKanban,
   Image as ImageIcon,
@@ -11,9 +19,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { Session } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { mapDbArticle } from '../lib/contentStore';
+import { auth, db, isFirebaseConfigured } from '../lib/firebase';
+import { mapDocArticle } from '../lib/contentStore';
 import {
   DEFAULT_INTRO_SETTINGS,
   DEFAULT_SITE_SETTINGS,
@@ -43,7 +50,7 @@ type AdminTab =
   | 'trash';
 
 export default function AdminApp() {
-  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -69,149 +76,126 @@ export default function AdminApp() {
     window.setTimeout(() => setToast(null), 3000);
   }, []);
 
-  const verifyAdminAndLoad = useCallback(async (sess: Session | null) => {
-    if (!sess || !supabase) {
+  const verifyAdminAndLoad = useCallback(async (nextUser: User | null) => {
+    if (!nextUser || !db || !auth) {
       setIsAdmin(false);
       setAuthLoading(false);
       return;
     }
 
-    const { data: adminRow, error: adminErr } = await supabase
-      .from('admin_users')
-      .select('id')
-      .eq('id', sess.user.id)
-      .maybeSingle();
+    try {
+      const adminSnap = await getDoc(doc(db, 'admin_users', nextUser.uid));
+      if (!adminSnap.exists()) {
+        await signOut(auth);
+        setUser(null);
+        setIsAdmin(false);
+        setAuthError('तुम्हाला प्रशासक प्रवेश नाही (Not an authorized admin).');
+        setAuthLoading(false);
+        return;
+      }
 
-    if (adminErr || !adminRow) {
-      await supabase.auth.signOut();
-      setSession(null);
+      setIsAdmin(true);
+      setAuthError(null);
+    } catch {
       setIsAdmin(false);
-      setAuthError('तुम्हाला प्रशासक प्रवेश नाही (Not an authorized admin).');
+      setAuthError('प्रशासक पडताळणी अयशस्वी (Admin verification failed).');
+    } finally {
       setAuthLoading(false);
-      return;
     }
-
-    setIsAdmin(true);
-    setAuthError(null);
-    setAuthLoading(false);
   }, []);
 
   const loadAllAdminData = useCallback(async () => {
-    if (!supabase) return;
-    const [artRes, catRes, mediaRes, msgRes, introRes, siteRes] = await Promise.all([
-      supabase.from('articles').select('*').order('sort_order', { ascending: true }),
-      supabase.from('categories').select('*').order('sort_order', { ascending: true }),
-      supabase.from('media_library').select('*').order('created_at', { ascending: false }),
-      supabase.from('contact_messages').select('*').order('created_at', { ascending: false }),
-      supabase.from('intro_settings').select('*').eq('id', 1).maybeSingle(),
-      supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
+    if (!db) return;
+    const [artSnap, catSnap, mediaSnap, msgSnap, introSnap, siteSnap] = await Promise.all([
+      getDocs(query(collection(db, 'articles'), orderBy('sortOrder', 'asc'))),
+      getDocs(query(collection(db, 'categories'), orderBy('sortOrder', 'asc'))),
+      getDocs(query(collection(db, 'media_library'), orderBy('createdAt', 'desc'))),
+      getDocs(query(collection(db, 'contact_messages'), orderBy('createdAt', 'desc'))),
+      getDoc(doc(db, 'settings', 'intro')),
+      getDoc(doc(db, 'settings', 'site')),
     ]);
 
-    if (artRes.data) {
-      setArticles(artRes.data.map((r) => mapDbArticle(r as Record<string, unknown>)));
-    }
-    if (catRes.data) {
-      setCategories(
-        catRes.data.map((c) => ({
-          id: String(c.id),
-          slug: String(c.slug),
-          name: String(c.name),
-          sortOrder: Number(c.sort_order ?? 0),
-          isVisible: Boolean(c.is_visible),
-          deletedAt: c.deleted_at ? String(c.deleted_at) : null,
-          updatedAt: c.updated_at ? String(c.updated_at) : undefined,
-        }))
-      );
-    }
-    if (mediaRes.data) {
-      setMedia(
-        mediaRes.data.map((m) => ({
-          id: String(m.id),
-          filePath: String(m.file_path),
-          publicUrl: String(m.public_url),
-          altText: String(m.alt_text ?? ''),
-          sizeBytes: Number(m.size_bytes ?? 0),
-          mimeType: String(m.mime_type ?? 'image/webp'),
-          deletedAt: m.deleted_at ? String(m.deleted_at) : null,
-          createdAt: String(m.created_at),
-        }))
-      );
-    }
-    if (msgRes.data) {
-      setMessages(
-        msgRes.data.map((m) => ({
-          id: String(m.id),
-          name: String(m.name),
-          email: String(m.email),
-          message: String(m.message),
-          isRead: Boolean(m.is_read),
-          createdAt: String(m.created_at),
-        }))
-      );
-    }
-    if (introRes.data) {
-      const i = introRes.data;
+    setArticles(artSnap.docs.map((d) => mapDocArticle(d.id, d.data() as Record<string, unknown>)));
+
+    setCategories(
+      catSnap.docs.map((d) => {
+        const c = d.data();
+        return {
+          id: d.id,
+          slug: String(c.slug ?? d.id),
+          name: String(c.name ?? ''),
+          sortOrder: Number(c.sortOrder ?? 0),
+          isVisible: Boolean(c.isVisible),
+          deletedAt: c.deletedAt ? String(c.deletedAt) : null,
+          updatedAt: c.updatedAt ? String(c.updatedAt) : undefined,
+        };
+      })
+    );
+
+    setMedia(
+      mediaSnap.docs.map((d) => {
+        const m = d.data();
+        return {
+          id: d.id,
+          filePath: String(m.filePath ?? ''),
+          publicUrl: String(m.publicUrl ?? ''),
+          altText: String(m.altText ?? ''),
+          sizeBytes: Number(m.sizeBytes ?? 0),
+          mimeType: String(m.mimeType ?? 'image/webp'),
+          deletedAt: m.deletedAt ? String(m.deletedAt) : null,
+          createdAt: String(m.createdAt ?? ''),
+        };
+      })
+    );
+
+    setMessages(
+      msgSnap.docs.map((d) => {
+        const m = d.data();
+        return {
+          id: d.id,
+          name: String(m.name ?? ''),
+          email: String(m.email ?? ''),
+          message: String(m.message ?? ''),
+          isRead: Boolean(m.isRead),
+          createdAt: String(m.createdAt ?? ''),
+        };
+      })
+    );
+
+    if (introSnap.exists()) {
+      const i = introSnap.data() as Partial<IntroSettings>;
       setIntro({
-        isEnabled: Boolean(i.is_enabled),
-        greetingPrefix: String(i.greeting_prefix ?? DEFAULT_INTRO_SETTINGS.greetingPrefix),
-        logoUrl: String(i.logo_url ?? ''),
-        tagline: String(i.tagline ?? DEFAULT_INTRO_SETTINGS.tagline),
-        instagramUrl: String(i.instagram_url ?? ''),
-        instagramLabel: String(i.instagram_label ?? ''),
-        enterLabel: String(i.enter_label ?? ''),
-        replayLabel: String(i.replay_label ?? ''),
-        autoCloseMs: Number(i.auto_close_ms ?? 6000),
+        ...DEFAULT_INTRO_SETTINGS,
+        ...i,
         tiles: Array.isArray(i.tiles) && i.tiles.length > 0 ? i.tiles : DEFAULT_INTRO_SETTINGS.tiles,
       });
     }
-    if (siteRes.data) {
-      const s = siteRes.data;
+
+    if (siteSnap.exists()) {
+      const s = siteSnap.data() as Partial<SiteSettings>;
       setSite({
-        siteTitle: String(s.site_title ?? DEFAULT_SITE_SETTINGS.siteTitle),
-        logoTextTop: String(s.logo_text_top ?? DEFAULT_SITE_SETTINGS.logoTextTop),
-        logoTextBottom: String(s.logo_text_bottom ?? DEFAULT_SITE_SETTINGS.logoTextBottom),
-        logoImageUrl: String(s.logo_image_url ?? ''),
-        faviconUrl: String(s.favicon_url ?? ''),
-        topTagline: String(s.top_tagline ?? DEFAULT_SITE_SETTINGS.topTagline),
-        menuItems: Array.isArray(s.menu_items) ? s.menu_items : DEFAULT_SITE_SETTINGS.menuItems,
-        socialLinks: Array.isArray(s.social_links) ? s.social_links : DEFAULT_SITE_SETTINGS.socialLinks,
-        contactLocation: String(s.contact_location ?? DEFAULT_SITE_SETTINGS.contactLocation),
-        contactEmail: String(s.contact_email ?? DEFAULT_SITE_SETTINGS.contactEmail),
-        contactIntro: String(s.contact_intro ?? DEFAULT_SITE_SETTINGS.contactIntro),
-        privacySections: Array.isArray(s.privacy_sections)
-          ? s.privacy_sections
-          : DEFAULT_SITE_SETTINGS.privacySections,
-        footerCopyright: String(s.footer_copyright ?? DEFAULT_SITE_SETTINGS.footerCopyright),
+        ...DEFAULT_SITE_SETTINGS,
+        ...s,
         themeColors: {
           ...DEFAULT_SITE_SETTINGS.themeColors,
-          ...(typeof s.theme_colors === 'object' && s.theme_colors ? s.theme_colors : {}),
+          ...(s.themeColors ?? {}),
         },
-        seoTitle: String(s.seo_title ?? DEFAULT_SITE_SETTINGS.seoTitle),
-        seoDescription: String(s.seo_description ?? DEFAULT_SITE_SETTINGS.seoDescription),
-        seoImageUrl: String(s.seo_image_url ?? ''),
       });
     }
   }, []);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) {
+    if (!isFirebaseConfigured || !auth) {
       setAuthLoading(false);
       return;
     }
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      void verifyAdminAndLoad(data.session);
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      void verifyAdminAndLoad(nextUser);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      void verifyAdminAndLoad(nextSession);
-    });
-
-    return () => {
-      listener.subscription.unsubscribe();
-    };
+    return () => unsubscribe();
   }, [verifyAdminAndLoad]);
 
   useEffect(() => {
@@ -222,40 +206,38 @@ export default function AdminApp() {
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isSupabaseConfigured || !supabase) {
+    if (!isFirebaseConfigured || !auth) {
       setAuthError(
-        'लॉगिन करण्यासाठी कृपया .env.local किंवा Vercel मध्ये VITE_SUPABASE_URL आणि VITE_SUPABASE_ANON_KEY सेट करा.'
+        'लॉगिन करण्यासाठी कृपया .env.local किंवा Vercel मध्ये VITE_FIREBASE_* सेट करा.'
       );
       return;
     }
     setAuthError(null);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    if (error) {
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch {
       setAuthError('लॉगिन अयशस्वी: ई-मेल किंवा पासवर्ड तपासा.');
     }
   };
 
   const handleForgotPassword = async (e: FormEvent) => {
     e.preventDefault();
-    if (!supabase || !email.trim()) return;
+    if (!auth || !email.trim()) return;
     setAuthError(null);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/admin`,
-    });
-    if (error) {
-      setAuthError(error.message);
-    } else {
+    try {
+      await sendPasswordResetEmail(auth, email.trim(), {
+        url: `${window.location.origin}/admin`,
+      });
       setForgotSent(true);
+    } catch (err) {
+      setAuthError((err as Error).message);
     }
   };
 
   const handleLogout = async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
-    setSession(null);
+    if (!auth) return;
+    await signOut(auth);
+    setUser(null);
     setIsAdmin(false);
   };
 
@@ -283,7 +265,7 @@ export default function AdminApp() {
     );
   }
 
-  if (!session || !isAdmin) {
+  if (!user || !isAdmin) {
     return (
       <div className="min-h-screen bg-surface-ground flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-surface border border-outline rounded-md shadow-sm p-6 flex flex-col gap-5">
@@ -299,13 +281,12 @@ export default function AdminApp() {
             </p>
           </div>
 
-          {!isSupabaseConfigured && (
+          {!isFirebaseConfigured && (
             <div className="p-3 bg-amber/15 border border-amber text-amber-deep text-xs rounded space-y-1">
-              <div className="font-bold">Supabase कॉन्फिगरेशन बाकी आहे</div>
+              <div className="font-bold">Firebase कॉन्फिगरेशन बाकी आहे</div>
               <div>
                 लॉगिन सुरू करण्यासाठी <code className="bg-surface px-1 rounded">.env.local</code> किंवा Vercel मध्ये{' '}
-                <code className="bg-surface px-1 rounded">VITE_SUPABASE_URL</code> आणि{' '}
-                <code className="bg-surface px-1 rounded">VITE_SUPABASE_ANON_KEY</code> जोडा.
+                <code className="bg-surface px-1 rounded">VITE_FIREBASE_API_KEY</code> आणि इतर Firebase की जोडा.
               </div>
             </div>
           )}
@@ -498,9 +479,7 @@ export default function AdminApp() {
           <h1 className="font-headline text-xl font-bold text-on-surface">
             {navItems.find((n) => n.id === activeTab)?.label}
           </h1>
-          <p className="text-xs text-on-surface-muted">
-            {session.user.email}
-          </p>
+          <p className="text-xs text-on-surface-muted">{user.email}</p>
         </header>
 
         {activeTab === 'dashboard' && (

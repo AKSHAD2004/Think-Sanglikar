@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { doc, setDoc } from 'firebase/firestore';
 import { Image as ImageIcon, Plus, Save, Trash2, X } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { db } from '../../lib/firebase';
 import { ContactMessage, MediaItem, SiteSettings } from '../../types';
 import { MediaManager } from './MediaManager';
 
@@ -24,34 +25,33 @@ export function SiteSettingsManager({
   const [pickerField, setPickerField] = useState<'logo' | 'favicon' | 'seo' | null>(null);
 
   const handleSave = async () => {
-    if (!supabase) return;
+    if (!db) return;
     setSaving(true);
     try {
-      const { error } = await supabase.from('site_settings').upsert(
+      await setDoc(
+        doc(db, 'settings', 'site'),
         {
-          id: 1,
-          site_title: form.siteTitle.trim(),
-          logo_text_top: form.logoTextTop.trim(),
-          logo_text_bottom: form.logoTextBottom.trim(),
-          logo_image_url: form.logoImageUrl.trim(),
-          favicon_url: form.faviconUrl.trim(),
-          top_tagline: form.topTagline.trim(),
-          menu_items: form.menuItems,
-          social_links: form.socialLinks,
-          contact_location: form.contactLocation.trim(),
-          contact_email: form.contactEmail.trim(),
-          contact_intro: form.contactIntro.trim(),
-          privacy_sections: form.privacySections,
-          footer_copyright: form.footerCopyright.trim(),
-          theme_colors: form.themeColors,
-          seo_title: form.seoTitle.trim(),
-          seo_description: form.seoDescription.trim(),
-          seo_image_url: form.seoImageUrl.trim(),
-          updated_at: new Date().toISOString(),
+          siteTitle: form.siteTitle.trim(),
+          logoTextTop: form.logoTextTop.trim(),
+          logoTextBottom: form.logoTextBottom.trim(),
+          logoImageUrl: form.logoImageUrl.trim(),
+          faviconUrl: form.faviconUrl.trim(),
+          topTagline: form.topTagline.trim(),
+          menuItems: form.menuItems,
+          socialLinks: form.socialLinks,
+          contactLocation: form.contactLocation.trim(),
+          contactEmail: form.contactEmail.trim(),
+          contactIntro: form.contactIntro.trim(),
+          privacySections: form.privacySections,
+          footerCopyright: form.footerCopyright.trim(),
+          themeColors: form.themeColors,
+          seoTitle: form.seoTitle.trim(),
+          seoDescription: form.seoDescription.trim(),
+          seoImageUrl: form.seoImageUrl.trim(),
+          updatedAt: new Date().toISOString(),
         },
-        { onConflict: 'id' }
+        { merge: true }
       );
-      if (error) throw error;
       onNotify('संकेतस्थळ सेटिंग्ज जतन केल्या (Site settings saved).');
       await onRefresh();
     } catch (err) {

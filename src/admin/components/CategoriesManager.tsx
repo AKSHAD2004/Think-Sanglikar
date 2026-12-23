@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Save, Trash2 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { db } from '../../lib/firebase';
 import { CategoryItem } from '../../types';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -21,71 +22,76 @@ export function CategoriesManager({ categories, onRefresh, onNotify }: Categorie
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
   const handleAdd = async () => {
-    if (!newName.trim() || !supabase) return;
+    if (!newName.trim() || !db) return;
     const name = newName.trim();
-    const { error } = await supabase.from('categories').insert({
-      slug: name,
-      name,
-      sort_order: active.length + 1,
-      is_visible: true,
-    });
-    if (error) {
-      onNotify(error.message);
-      return;
+    try {
+      await addDoc(collection(db, 'categories'), {
+        slug: name,
+        name,
+        sortOrder: active.length + 1,
+        isVisible: true,
+        deletedAt: null,
+        updatedAt: new Date().toISOString(),
+      });
+      setNewName('');
+      onNotify('नवीन श्रेणी जोडली (Category added).');
+      await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
-    setNewName('');
-    onNotify('नवीन श्रेणी जोडली (Category added).');
-    await onRefresh();
   };
 
   const handleRename = async (cat: CategoryItem) => {
-    if (!editingName.trim() || !supabase) return;
-    const { error } = await supabase
-      .from('categories')
-      .update({ name: editingName.trim(), updated_at: new Date().toISOString() })
-      .eq('id', cat.id);
-    if (error) {
-      onNotify(error.message);
-      return;
+    if (!editingName.trim() || !db) return;
+    try {
+      await updateDoc(doc(db, 'categories', cat.id), {
+        name: editingName.trim(),
+        updatedAt: new Date().toISOString(),
+      });
+      setEditingId(null);
+      onNotify('श्रेणी अद्ययावत केली.');
+      await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
-    setEditingId(null);
-    onNotify('श्रेणी अद्ययावत केली.');
-    await onRefresh();
   };
 
   const handleToggle = async (cat: CategoryItem) => {
-    if (!supabase) return;
-    const { error } = await supabase
-      .from('categories')
-      .update({ is_visible: !cat.isVisible })
-      .eq('id', cat.id);
-    if (error) onNotify(error.message);
-    else await onRefresh();
+    if (!db) return;
+    try {
+      await updateDoc(doc(db, 'categories', cat.id), {
+        isVisible: !cat.isVisible,
+        updatedAt: new Date().toISOString(),
+      });
+      await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
+    }
   };
 
   const handleReorder = async (index: number, dir: -1 | 1) => {
-    if (!supabase) return;
+    if (!db) return;
     const target = index + dir;
     if (target < 0 || target >= active.length) return;
     const a = active[index];
     const b = active[target];
     await Promise.all([
-      supabase.from('categories').update({ sort_order: b.sortOrder }).eq('id', a.id),
-      supabase.from('categories').update({ sort_order: a.sortOrder }).eq('id', b.id),
+      updateDoc(doc(db, 'categories', a.id), { sortOrder: b.sortOrder }),
+      updateDoc(doc(db, 'categories', b.id), { sortOrder: a.sortOrder }),
     ]);
     await onRefresh();
   };
 
   const handleSoftDelete = async () => {
-    if (!deleteTarget || !supabase) return;
-    const { error } = await supabase
-      .from('categories')
-      .update({ deleted_at: new Date().toISOString() })
-      .eq('id', deleteTarget.id);
-    if (error) onNotify(error.message);
-    else {
+    if (!deleteTarget || !db) return;
+    try {
+      await updateDoc(doc(db, 'categories', deleteTarget.id), {
+        deletedAt: new Date().toISOString(),
+      });
       onNotify('श्रेणी कचरापेटीत हलवली.');
       await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
     setDeleteTarget(null);
   };

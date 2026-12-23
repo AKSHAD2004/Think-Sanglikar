@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import {
   ArrowDown,
   ArrowUp,
@@ -10,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { db } from '../../lib/firebase';
 import { sanitizeHtml, stripHtml } from '../../lib/sanitize';
 import { Article, ArticleStatus, CategoryItem, MediaItem } from '../../types';
 import { ArticleReader } from '../../components/ArticleReader';
@@ -27,7 +28,7 @@ interface ArticlesManagerProps {
 }
 
 interface ArticleFormState {
-  dbId?: string;
+  id: string;
   slug: string;
   title: string;
   excerpt: string;
@@ -51,13 +52,17 @@ interface ArticleFormState {
 
 function makeEmptyForm(categories: CategoryItem[], nextOrder: number): ArticleFormState {
   const defaultCat = categories[0]?.name ?? 'सांगलीतील बातम्या';
-  const today = new Date().toLocaleDateString('en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  }).toUpperCase();
+  const today = new Date()
+    .toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    })
+    .toUpperCase();
+  const id = `post-${Date.now()}`;
   return {
-    slug: `post-${Date.now()}`,
+    id,
+    slug: id,
     title: '',
     excerpt: '',
     bodyHtml: '<p></p>',
@@ -121,7 +126,7 @@ export function ArticlesManager({
 
   const startEdit = (a: Article) => {
     setEditing({
-      dbId: a.slug && a.id !== a.slug ? a.id : undefined,
+      id: a.id,
       slug: a.slug || a.id,
       title: a.title,
       excerpt: a.excerpt,
@@ -145,7 +150,7 @@ export function ArticlesManager({
   };
 
   const handleSave = async () => {
-    if (!editing || !supabase) return;
+    if (!editing || !db) return;
     if (!editing.title.trim()) {
       onNotify('कृपया शीर्षक (Title) भरा.');
       return;
@@ -164,34 +169,35 @@ export function ArticlesManager({
         .map((h) => h.trim())
         .filter(Boolean);
 
-      const payload = {
-        slug: editing.slug.trim() || `post-${Date.now()}`,
-        title: editing.title.trim(),
-        excerpt,
-        body_html: cleanBody,
-        category_slug: editing.categorySlug,
-        author: editing.author.trim() || 'ADMIN',
-        published_date: editing.publishedDate.trim(),
-        read_time_minutes: Math.max(1, Number(editing.readTimeMinutes) || 3),
-        image_url: editing.imageUrl.trim(),
-        image_alt: editing.imageAlt.trim() || editing.title.trim(),
-        location: editing.location.trim(),
-        map_link: editing.mapLink.trim(),
-        keywords,
-        highlights,
-        is_popular: editing.isPopular,
-        is_trending: editing.isTrending,
-        status: editing.status,
-        is_visible: editing.isVisible,
-        sort_order: editing.sortOrder,
-        updated_at: new Date().toISOString(),
-      };
+      await setDoc(
+        doc(db, 'articles', editing.id),
+        {
+          slug: editing.slug.trim() || editing.id,
+          title: editing.title.trim(),
+          excerpt,
+          bodyHtml: cleanBody,
+          category: editing.categorySlug,
+          categorySlug: editing.categorySlug,
+          author: editing.author.trim() || 'ADMIN',
+          date: editing.publishedDate.trim(),
+          readTimeMinutes: Math.max(1, Number(editing.readTimeMinutes) || 3),
+          imageUrl: editing.imageUrl.trim(),
+          imageAlt: editing.imageAlt.trim() || editing.title.trim(),
+          location: editing.location.trim(),
+          mapLink: editing.mapLink.trim(),
+          keywords,
+          highlights,
+          isPopular: editing.isPopular,
+          isTrending: editing.isTrending,
+          status: editing.status,
+          isVisible: editing.isVisible,
+          sortOrder: editing.sortOrder,
+          deletedAt: null,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
 
-      const { error } = await supabase
-        .from('articles')
-        .upsert(payload, { onConflict: 'slug' });
-
-      if (error) throw error;
       onNotify('लेख यशस्वीरित्या जतन केला (Saved).');
       setEditing(null);
       await onRefresh();
@@ -203,20 +209,21 @@ export function ArticlesManager({
   };
 
   const handleToggleVisibility = async (a: Article) => {
-    if (!supabase) return;
-    const { error } = await supabase
-      .from('articles')
-      .update({ is_visible: !(a.isVisible !== false), updated_at: new Date().toISOString() })
-      .eq('slug', a.slug || a.id);
-    if (error) onNotify(error.message);
-    else {
+    if (!db) return;
+    try {
+      await updateDoc(doc(db, 'articles', a.id), {
+        isVisible: !(a.isVisible !== false),
+        updatedAt: new Date().toISOString(),
+      });
       onNotify(a.isVisible !== false ? 'लेख लपवला (Hidden).' : 'लेख दृश्यमान केला (Visible).');
       await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
   };
 
   const handleReorder = async (index: number, direction: -1 | 1) => {
-    if (!supabase) return;
+    if (!db) return;
     const targetIdx = index + direction;
     if (targetIdx < 0 || targetIdx >= filtered.length) return;
     const a = filtered[index];
@@ -225,22 +232,22 @@ export function ArticlesManager({
     const orderB = b.sortOrder ?? targetIdx;
 
     await Promise.all([
-      supabase.from('articles').update({ sort_order: orderB }).eq('slug', a.slug || a.id),
-      supabase.from('articles').update({ sort_order: orderA }).eq('slug', b.slug || b.id),
+      updateDoc(doc(db, 'articles', a.id), { sortOrder: orderB }),
+      updateDoc(doc(db, 'articles', b.id), { sortOrder: orderA }),
     ]);
     await onRefresh();
   };
 
   const handleSoftDelete = async () => {
-    if (!deleteTarget || !supabase) return;
-    const { error } = await supabase
-      .from('articles')
-      .update({ deleted_at: new Date().toISOString() })
-      .eq('slug', deleteTarget.slug || deleteTarget.id);
-    if (error) onNotify(error.message);
-    else {
+    if (!deleteTarget || !db) return;
+    try {
+      await updateDoc(doc(db, 'articles', deleteTarget.id), {
+        deletedAt: new Date().toISOString(),
+      });
       onNotify('लेख कचरापेटीत हलवला (Moved to Trash).');
       await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
     setDeleteTarget(null);
   };

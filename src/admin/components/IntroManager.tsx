@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { doc, setDoc } from 'firebase/firestore';
 import { Image as ImageIcon, Save, X } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { db } from '../../lib/firebase';
 import { IntroSettings, MediaItem } from '../../types';
 import { MediaManager } from './MediaManager';
 
@@ -17,27 +18,26 @@ export function IntroManager({ intro, media, onRefresh, onNotify }: IntroManager
   const [pickerTarget, setPickerTarget] = useState<'logo' | number | null>(null);
 
   const handleSave = async () => {
-    if (!supabase) return;
+    if (!db) return;
     setSaving(true);
     try {
-      const { error } = await supabase.from('intro_settings').upsert(
+      await setDoc(
+        doc(db, 'settings', 'intro'),
         {
-          id: 1,
-          is_enabled: form.isEnabled,
-          greeting_prefix: form.greetingPrefix.trim(),
-          logo_url: form.logoUrl.trim(),
+          isEnabled: form.isEnabled,
+          greetingPrefix: form.greetingPrefix.trim(),
+          logoUrl: form.logoUrl.trim(),
           tagline: form.tagline.trim(),
-          instagram_url: form.instagramUrl.trim(),
-          instagram_label: form.instagramLabel.trim(),
-          enter_label: form.enterLabel.trim(),
-          replay_label: form.replayLabel.trim(),
-          auto_close_ms: Math.max(1000, Number(form.autoCloseMs) || 6000),
+          instagramUrl: form.instagramUrl.trim(),
+          instagramLabel: form.instagramLabel.trim(),
+          enterLabel: form.enterLabel.trim(),
+          replayLabel: form.replayLabel.trim(),
+          autoCloseMs: Math.max(1000, Number(form.autoCloseMs) || 6000),
           tiles: form.tiles,
-          updated_at: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         },
-        { onConflict: 'id' }
+        { merge: true }
       );
-      if (error) throw error;
       onNotify('प्रस्तावना स्क्रीन जतन केली (Intro settings saved).');
       await onRefresh();
     } catch (err) {

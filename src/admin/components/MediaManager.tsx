@@ -1,6 +1,8 @@
 import { ChangeEvent, useState } from 'react';
+import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { Check, Image as ImageIcon, RefreshCw, Trash2, Upload } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { db, storage } from '../../lib/firebase';
 import { MediaItem } from '../../types';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -12,8 +14,8 @@ interface MediaManagerProps {
 }
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
-const MAX_RAW_SIZE = 12 * 1024 * 1024; // 12MB before compression
-const MAX_UPLOAD_SIZE = 5 * 1024 * 1024; // 5MB after compression
+const MAX_RAW_SIZE = 12 * 1024 * 1024;
+const MAX_UPLOAD_SIZE = 5 * 1024 * 1024;
 
 async function compressImageFile(file: File): Promise<{ blob: Blob; mimeType: string; ext: string }> {
   if (file.type === 'image/svg+xml' || file.type === 'image/gif') {
@@ -78,7 +80,7 @@ export function MediaManager({ media, onRefresh, onSelectUrl, onNotify }: MediaM
   const handleUpload = async (e: ChangeEvent<HTMLInputElement>, existing?: MediaItem) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !supabase) return;
+    if (!file || !db || !storage) return;
 
     if (!ALLOWED_TYPES.includes(file.type)) {
       onNotify('फक्त JPG, PNG, WebP, GIF किंवा SVG प्रतिमा परवानगी आहे.');
@@ -99,39 +101,29 @@ export function MediaManager({ media, onRefresh, onSelectUrl, onNotify }: MediaM
 
       const filePath = existing
         ? existing.filePath
-        : `uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        : `media/uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
 
-      const { error: uploadErr } = await supabase.storage
-        .from('media')
-        .upload(filePath, blob, { contentType: mimeType, upsert: true });
-
-      if (uploadErr) throw uploadErr;
-
-      const { data: urlData } = supabase.storage.from('media').getPublicUrl(filePath);
-      const cacheBustedUrl = existing
-        ? `${urlData.publicUrl}?t=${Date.now()}`
-        : urlData.publicUrl;
+      const storageRef = ref(storage, filePath);
+      await uploadBytes(storageRef, blob, { contentType: mimeType });
+      const publicUrl = await getDownloadURL(storageRef);
 
       if (existing) {
-        const { error: dbErr } = await supabase
-          .from('media_library')
-          .update({
-            public_url: cacheBustedUrl,
-            size_bytes: blob.size,
-            mime_type: mimeType,
-          })
-          .eq('id', existing.id);
-        if (dbErr) throw dbErr;
+        await updateDoc(doc(db, 'media_library', existing.id), {
+          publicUrl,
+          sizeBytes: blob.size,
+          mimeType,
+        });
         onNotify('प्रतिमा यशस्वीरित्या बदलली (Image replaced).');
       } else {
-        const { error: dbErr } = await supabase.from('media_library').insert({
-          file_path: filePath,
-          public_url: cacheBustedUrl,
-          alt_text: altInput.trim() || file.name.replace(/\.[^.]+$/, ''),
-          size_bytes: blob.size,
-          mime_type: mimeType,
+        await addDoc(collection(db, 'media_library'), {
+          filePath,
+          publicUrl,
+          altText: altInput.trim() || file.name.replace(/\.[^.]+$/, ''),
+          sizeBytes: blob.size,
+          mimeType,
+          deletedAt: null,
+          createdAt: new Date().toISOString(),
         });
-        if (dbErr) throw dbErr;
         setAltInput('');
         onNotify('प्रतिमा कॉम्प्रेस करून अपलोड झाली.');
       }
@@ -145,31 +137,29 @@ export function MediaManager({ media, onRefresh, onSelectUrl, onNotify }: MediaM
   };
 
   const handleSaveAlt = async (item: MediaItem) => {
-    if (!supabase) return;
-    const { error } = await supabase
-      .from('media_library')
-      .update({ alt_text: editingAltValue.trim() })
-      .eq('id', item.id);
-    if (error) {
-      onNotify(error.message);
-      return;
+    if (!db) return;
+    try {
+      await updateDoc(doc(db, 'media_library', item.id), {
+        altText: editingAltValue.trim(),
+      });
+      setEditingAltId(null);
+      onNotify('Alt मजकूर जतन केला.');
+      await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
-    setEditingAltId(null);
-    onNotify('Alt मजकूर जतन केला.');
-    await onRefresh();
   };
 
   const handleSoftDelete = async () => {
-    if (!deleteTarget || !supabase) return;
-    const { error } = await supabase
-      .from('media_library')
-      .update({ deleted_at: new Date().toISOString() })
-      .eq('id', deleteTarget.id);
-    if (error) {
-      onNotify(error.message);
-    } else {
+    if (!deleteTarget || !db) return;
+    try {
+      await updateDoc(doc(db, 'media_library', deleteTarget.id), {
+        deletedAt: new Date().toISOString(),
+      });
       onNotify('प्रतिमा कचरापेटीत हलवली (Moved to Trash).');
       await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
     setDeleteTarget(null);
   };
@@ -189,7 +179,7 @@ export function MediaManager({ media, onRefresh, onSelectUrl, onNotify }: MediaM
             className="px-3 py-2 border border-outline-strong rounded text-sm bg-surface"
           />
         </div>
-        <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-on-primary text-xs font-semibold rounded cursor-pointer hover:bg-primary-hover shrink-0">
+        <label className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-on-primary text-xs font-semibold rounded cursor-pointer hover:bg-primary-hover shrink-0">
           <Upload className="w-4 h-4" />
           <span>{uploading ? 'अपलोड होत आहे...' : 'नवीन प्रतिमा अपलोड करा (Upload)'}</span>
           <input

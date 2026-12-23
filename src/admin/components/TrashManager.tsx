@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { deleteObject, ref } from 'firebase/storage';
 import { RotateCcw, Trash2 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { db, storage } from '../../lib/firebase';
 import { Article, CategoryItem, MediaItem } from '../../types';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -31,36 +33,36 @@ export function TrashManager({
   const deletedMedia = media.filter((m) => Boolean(m.deletedAt));
 
   const handleRestore = async (type: 'article' | 'category' | 'media', id: string) => {
-    if (!supabase) return;
-    const table =
+    if (!db) return;
+    const col =
       type === 'article' ? 'articles' : type === 'category' ? 'categories' : 'media_library';
-    const col = type === 'article' ? 'slug' : 'id';
-    const { error } = await supabase.from(table).update({ deleted_at: null }).eq(col, id);
-    if (error) onNotify(error.message);
-    else {
+    try {
+      await updateDoc(doc(db, col, id), { deletedAt: null });
       onNotify('यशस्वीरित्या पुनर्संचयित केले (Restored).');
       await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
   };
 
   const handlePermanentDelete = async () => {
-    if (!permTarget || !supabase) return;
-    const table =
+    if (!permTarget || !db) return;
+    const col =
       permTarget.type === 'article'
         ? 'articles'
         : permTarget.type === 'category'
           ? 'categories'
           : 'media_library';
-    const col = permTarget.type === 'article' ? 'slug' : 'id';
 
-    if (permTarget.type === 'media' && permTarget.filePath) {
-      await supabase.storage.from('media').remove([permTarget.filePath]);
-    }
-    const { error } = await supabase.from(table).delete().eq(col, permTarget.id);
-    if (error) onNotify(error.message);
-    else {
+    try {
+      if (permTarget.type === 'media' && permTarget.filePath && storage) {
+        await deleteObject(ref(storage, permTarget.filePath)).catch(() => {});
+      }
+      await deleteDoc(doc(db, col, permTarget.id));
       onNotify('कायमचे हटवले (Permanently deleted).');
       await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
     }
     setPermTarget(null);
   };
@@ -90,7 +92,7 @@ export function TrashManager({
                     <div className="flex flex-wrap gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleRestore('article', a.slug || a.id)}
+                        onClick={() => handleRestore('article', a.id)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 border border-outline-strong rounded text-xs font-semibold hover:border-primary"
                       >
                         <RotateCcw className="w-3.5 h-3.5" /> पुनर्संचयित करा
@@ -100,7 +102,7 @@ export function TrashManager({
                         onClick={() =>
                           setPermTarget({
                             type: 'article',
-                            id: a.slug || a.id,
+                            id: a.id,
                             label: a.title,
                           })
                         }

@@ -1,4 +1,14 @@
 import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  where,
+} from 'firebase/firestore';
+import {
   DEFAULT_ARTICLES,
   DEFAULT_CATEGORIES,
   DEFAULT_INTRO_SETTINGS,
@@ -11,7 +21,7 @@ import {
   IntroSettings,
   SiteSettings,
 } from '../types';
-import { isSupabaseConfigured, supabase } from './supabase';
+import { db, isFirebaseConfigured } from './firebase';
 
 const CACHE_KEY = 'thinksanglikar_public_cache_v1';
 
@@ -20,7 +30,7 @@ export interface PublicSiteData {
   articles: Article[];
   intro: IntroSettings;
   site: SiteSettings;
-  source: 'supabase' | 'cache' | 'default';
+  source: 'firebase' | 'cache' | 'default';
 }
 
 function getDefaultData(): PublicSiteData {
@@ -55,141 +65,120 @@ function writeCache(data: Omit<PublicSiteData, 'source'>): void {
   }
 }
 
-export function mapDbArticle(row: Record<string, unknown>): Article {
-  const bodyHtml = typeof row.body_html === 'string' ? row.body_html : '';
+export function mapDocArticle(id: string, data: Record<string, unknown>): Article {
+  const bodyHtml = typeof data.bodyHtml === 'string' ? data.bodyHtml : '';
   const bodyParagraphs = bodyHtml
     ? bodyHtml
         .split(/<\/p>\s*<p[^>]*>/i)
         .map((s) => s.replace(/<[^>]+>/g, '').trim())
         .filter(Boolean)
-    : [];
+    : Array.isArray(data.body)
+      ? (data.body as string[])
+      : [];
 
   return {
-    id: String(row.slug || row.id),
-    slug: String(row.slug || row.id),
-    title: String(row.title ?? ''),
-    excerpt: String(row.excerpt ?? ''),
-    category: String(row.category_slug ?? 'इतर'),
-    categorySlug: String(row.category_slug ?? 'इतर'),
-    author: String(row.author ?? 'ADMIN'),
-    date: String(row.published_date ?? ''),
-    readTimeMinutes: Number(row.read_time_minutes ?? 3),
-    imageUrl: String(row.image_url ?? ''),
-    imageAlt: String(row.image_alt ?? ''),
-    location: row.location ? String(row.location) : undefined,
-    mapLink: row.map_link ? String(row.map_link) : undefined,
-    keywords: Array.isArray(row.keywords) ? (row.keywords as string[]) : [],
-    highlights: Array.isArray(row.highlights) ? (row.highlights as string[]) : [],
+    id,
+    slug: String(data.slug || id),
+    title: String(data.title ?? ''),
+    excerpt: String(data.excerpt ?? ''),
+    category: String(data.category ?? data.categorySlug ?? 'इतर'),
+    categorySlug: String(data.categorySlug ?? data.category ?? 'इतर'),
+    author: String(data.author ?? 'ADMIN'),
+    date: String(data.date ?? ''),
+    readTimeMinutes: Number(data.readTimeMinutes ?? 3),
+    imageUrl: String(data.imageUrl ?? ''),
+    imageAlt: String(data.imageAlt ?? ''),
+    location: data.location ? String(data.location) : undefined,
+    mapLink: data.mapLink ? String(data.mapLink) : undefined,
+    keywords: Array.isArray(data.keywords) ? (data.keywords as string[]) : [],
+    highlights: Array.isArray(data.highlights) ? (data.highlights as string[]) : [],
     body: bodyParagraphs,
     bodyHtml: bodyHtml || paragraphsToHtml(bodyParagraphs),
-    isPopular: Boolean(row.is_popular),
-    isTrending: Boolean(row.is_trending),
-    feedPage: Number(row.feed_page ?? 1),
-    status: (row.status === 'draft' ? 'draft' : 'published'),
-    sortOrder: Number(row.sort_order ?? 0),
-    isVisible: row.is_visible !== false,
-    deletedAt: row.deleted_at ? String(row.deleted_at) : null,
-    updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+    isPopular: Boolean(data.isPopular),
+    isTrending: Boolean(data.isTrending),
+    feedPage: Number(data.feedPage ?? 1),
+    status: data.status === 'draft' ? 'draft' : 'published',
+    sortOrder: Number(data.sortOrder ?? 0),
+    isVisible: data.isVisible !== false,
+    deletedAt: data.deletedAt ? String(data.deletedAt) : null,
+    updatedAt: data.updatedAt ? String(data.updatedAt) : undefined,
   };
 }
 
 export async function fetchPublicSiteData(): Promise<PublicSiteData> {
-  if (!isSupabaseConfigured || !supabase) {
+  if (!isFirebaseConfigured || !db) {
     return readCache() ?? getDefaultData();
   }
 
   try {
-    const [catRes, artRes, introRes, siteRes] = await Promise.all([
-      supabase
-        .from('categories')
-        .select('*')
-        .eq('is_visible', true)
-        .is('deleted_at', null)
-        .order('sort_order', { ascending: true }),
-      supabase
-        .from('articles')
-        .select('*')
-        .eq('status', 'published')
-        .eq('is_visible', true)
-        .is('deleted_at', null)
-        .order('sort_order', { ascending: true }),
-      supabase.from('intro_settings').select('*').eq('id', 1).maybeSingle(),
-      supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
+    const [catSnap, artSnap, introSnap, siteSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'categories'),
+          where('isVisible', '==', true),
+          where('deletedAt', '==', null),
+          orderBy('sortOrder', 'asc')
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'articles'),
+          where('status', '==', 'published'),
+          where('isVisible', '==', true),
+          where('deletedAt', '==', null),
+          orderBy('sortOrder', 'asc')
+        )
+      ),
+      getDoc(doc(db, 'settings', 'intro')),
+      getDoc(doc(db, 'settings', 'site')),
     ]);
 
-    if (catRes.error || artRes.error || introRes.error || siteRes.error) {
-      throw catRes.error || artRes.error || introRes.error || siteRes.error;
-    }
+    const categories: CategoryItem[] = !catSnap.empty
+      ? catSnap.docs.map((d) => {
+          const c = d.data();
+          return {
+            id: d.id,
+            slug: String(c.slug ?? d.id),
+            name: String(c.name ?? ''),
+            sortOrder: Number(c.sortOrder ?? 0),
+            isVisible: Boolean(c.isVisible),
+            deletedAt: c.deletedAt ? String(c.deletedAt) : null,
+            updatedAt: c.updatedAt ? String(c.updatedAt) : undefined,
+          };
+        })
+      : DEFAULT_CATEGORIES;
 
-    const categories: CategoryItem[] =
-      catRes.data && catRes.data.length > 0
-        ? catRes.data.map((c) => ({
-            id: String(c.id),
-            slug: String(c.slug),
-            name: String(c.name),
-            sortOrder: Number(c.sort_order ?? 0),
-            isVisible: Boolean(c.is_visible),
-            deletedAt: c.deleted_at ? String(c.deleted_at) : null,
-            updatedAt: c.updated_at ? String(c.updated_at) : undefined,
-          }))
-        : DEFAULT_CATEGORIES;
+    const articles: Article[] = !artSnap.empty
+      ? artSnap.docs.map((d) => mapDocArticle(d.id, d.data() as Record<string, unknown>))
+      : DEFAULT_ARTICLES;
 
-    const articles: Article[] =
-      artRes.data && artRes.data.length > 0
-        ? artRes.data.map((row) => mapDbArticle(row as Record<string, unknown>))
-        : DEFAULT_ARTICLES;
-
-    const iRow = introRes.data;
-    const intro: IntroSettings = iRow
+    const intro: IntroSettings = introSnap.exists()
       ? {
-          isEnabled: Boolean(iRow.is_enabled),
-          greetingPrefix: String(iRow.greeting_prefix ?? DEFAULT_INTRO_SETTINGS.greetingPrefix),
-          logoUrl: String(iRow.logo_url ?? ''),
-          tagline: String(iRow.tagline ?? DEFAULT_INTRO_SETTINGS.tagline),
-          instagramUrl: String(iRow.instagram_url ?? DEFAULT_INTRO_SETTINGS.instagramUrl),
-          instagramLabel: String(iRow.instagram_label ?? DEFAULT_INTRO_SETTINGS.instagramLabel),
-          enterLabel: String(iRow.enter_label ?? DEFAULT_INTRO_SETTINGS.enterLabel),
-          replayLabel: String(iRow.replay_label ?? DEFAULT_INTRO_SETTINGS.replayLabel),
-          autoCloseMs: Number(iRow.auto_close_ms ?? 6000),
-          tiles: Array.isArray(iRow.tiles) && iRow.tiles.length > 0 ? iRow.tiles : DEFAULT_INTRO_SETTINGS.tiles,
-          updatedAt: iRow.updated_at ? String(iRow.updated_at) : undefined,
+          ...DEFAULT_INTRO_SETTINGS,
+          ...(introSnap.data() as Partial<IntroSettings>),
+          tiles:
+            Array.isArray(introSnap.data().tiles) && introSnap.data().tiles.length > 0
+              ? introSnap.data().tiles
+              : DEFAULT_INTRO_SETTINGS.tiles,
         }
       : DEFAULT_INTRO_SETTINGS;
 
-    const sRow = siteRes.data;
-    const site: SiteSettings = sRow
+    const site: SiteSettings = siteSnap.exists()
       ? {
-          siteTitle: String(sRow.site_title ?? DEFAULT_SITE_SETTINGS.siteTitle),
-          logoTextTop: String(sRow.logo_text_top ?? DEFAULT_SITE_SETTINGS.logoTextTop),
-          logoTextBottom: String(sRow.logo_text_bottom ?? DEFAULT_SITE_SETTINGS.logoTextBottom),
-          logoImageUrl: String(sRow.logo_image_url ?? ''),
-          faviconUrl: String(sRow.favicon_url ?? ''),
-          topTagline: String(sRow.top_tagline ?? DEFAULT_SITE_SETTINGS.topTagline),
-          menuItems: Array.isArray(sRow.menu_items) ? sRow.menu_items : DEFAULT_SITE_SETTINGS.menuItems,
-          socialLinks: Array.isArray(sRow.social_links) ? sRow.social_links : DEFAULT_SITE_SETTINGS.socialLinks,
-          contactLocation: String(sRow.contact_location ?? DEFAULT_SITE_SETTINGS.contactLocation),
-          contactEmail: String(sRow.contact_email ?? DEFAULT_SITE_SETTINGS.contactEmail),
-          contactIntro: String(sRow.contact_intro ?? DEFAULT_SITE_SETTINGS.contactIntro),
-          privacySections: Array.isArray(sRow.privacy_sections)
-            ? sRow.privacy_sections
-            : DEFAULT_SITE_SETTINGS.privacySections,
-          footerCopyright: String(sRow.footer_copyright ?? DEFAULT_SITE_SETTINGS.footerCopyright),
+          ...DEFAULT_SITE_SETTINGS,
+          ...(siteSnap.data() as Partial<SiteSettings>),
           themeColors: {
             ...DEFAULT_SITE_SETTINGS.themeColors,
-            ...(typeof sRow.theme_colors === 'object' && sRow.theme_colors ? sRow.theme_colors : {}),
+            ...((siteSnap.data().themeColors as Record<string, string> | undefined) ?? {}),
           },
-          seoTitle: String(sRow.seo_title ?? DEFAULT_SITE_SETTINGS.seoTitle),
-          seoDescription: String(sRow.seo_description ?? DEFAULT_SITE_SETTINGS.seoDescription),
-          seoImageUrl: String(sRow.seo_image_url ?? ''),
-          updatedAt: sRow.updated_at ? String(sRow.updated_at) : undefined,
         }
       : DEFAULT_SITE_SETTINGS;
 
     const payload = { categories, articles, intro, site };
     writeCache(payload);
-    return { ...payload, source: 'supabase' };
+    return { ...payload, source: 'firebase' };
   } catch (err) {
-    console.warn('Supabase unreachable, using fallback data:', err);
+    console.warn('Firebase unreachable, using fallback data:', err);
     return readCache() ?? getDefaultData();
   }
 }
@@ -199,15 +188,21 @@ export async function submitContactMessage(payload: {
   email: string;
   message: string;
 }): Promise<boolean> {
-  if (!isSupabaseConfigured || !supabase) {
+  if (!isFirebaseConfigured || !db) {
     return true;
   }
-  const { error } = await supabase.from('contact_messages').insert({
-    name: payload.name.trim().slice(0, 120),
-    email: payload.email.trim().slice(0, 200),
-    message: payload.message.trim().slice(0, 3000),
-  });
-  return !error;
+  try {
+    await addDoc(collection(db, 'contact_messages'), {
+      name: payload.name.trim().slice(0, 120),
+      email: payload.email.trim().slice(0, 200),
+      message: payload.message.trim().slice(0, 3000),
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function applyThemeAndSeo(site: SiteSettings): void {
