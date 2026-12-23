@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
-  ARTICLES,
-  POPULAR_POSTS,
-  TOTAL_PAGES,
-  TRENDING_POSTS,
-  getArticlesForPage,
-} from './data/articles';
-import { ActiveModal, Article, Category, CategoryFilter } from './types';
+  DEFAULT_ARTICLES,
+  DEFAULT_CATEGORIES,
+  DEFAULT_INTRO_SETTINGS,
+  DEFAULT_SITE_SETTINGS,
+} from './data/defaults';
+import {
+  applyThemeAndSeo,
+  fetchPublicSiteData,
+} from './lib/contentStore';
+import {
+  ActiveModal,
+  Article,
+  Category,
+  CategoryFilter,
+  CategoryItem,
+  IntroSettings,
+  SiteSettings,
+} from './types';
 import { TopBar } from './components/TopBar';
 import { ArticleCard } from './components/ArticleCard';
 import { Sidebar } from './components/Sidebar';
@@ -15,10 +26,17 @@ import { TrendingStrip } from './components/TrendingStrip';
 import { Footer } from './components/Footer';
 import { ArticleReader } from './components/ArticleReader';
 import { UtilityModal } from './components/UtilityModal';
+import { IntroOverlay } from './components/IntroOverlay';
 
 const BOOKMARKS_KEY = 'thinksanglikar_bookmarks_v1';
+const PAGE_SIZE = 10;
 
 export default function App() {
+  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
+  const [articles, setArticles] = useState<Article[]>(DEFAULT_ARTICLES);
+  const [introSettings, setIntroSettings] = useState<IntroSettings>(DEFAULT_INTRO_SETTINGS);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -38,6 +56,21 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    let active = true;
+    fetchPublicSiteData().then((data) => {
+      if (!active) return;
+      setCategories(data.categories);
+      setArticles(data.articles);
+      setIntroSettings(data.intro);
+      setSiteSettings(data.site);
+      applyThemeAndSeo(data.site);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       window.localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks));
     } catch {
@@ -50,7 +83,7 @@ export default function App() {
     const syncFromHash = () => {
       const rawHash = window.location.hash.replace('#', '');
       if (!rawHash) return;
-      const found = ARTICLES.find((a) => a.id === rawHash);
+      const found = articles.find((a) => a.id === rawHash);
       if (found) {
         setSelectedArticleId(found.id);
       }
@@ -58,7 +91,7 @@ export default function App() {
     syncFromHash();
     window.addEventListener('hashchange', syncFromHash);
     return () => window.removeEventListener('hashchange', syncFromHash);
-  }, []);
+  }, [articles]);
 
   const showToast = (message: string) => {
     setToastMessage(message);
@@ -71,18 +104,30 @@ export default function App() {
   };
 
   const selectedArticle = useMemo(
-    () => ARTICLES.find((a) => a.id === selectedArticleId) ?? null,
-    [selectedArticleId]
+    () => articles.find((a) => a.id === selectedArticleId) ?? null,
+    [articles, selectedArticleId]
   );
 
+  const popularPosts = useMemo(
+    () => articles.filter((a) => a.isPopular),
+    [articles]
+  );
+
+  const trendingPosts = useMemo(() => {
+    const marked = articles.filter((a) => a.isTrending);
+    return marked.length >= 4 ? marked : [...marked, ...articles].slice(0, 8);
+  }, [articles]);
+
   const isFiltered = activeCategory !== 'all' || searchQuery.trim().length > 0;
+  const totalPages = Math.max(1, Math.ceil(articles.length / PAGE_SIZE));
 
   const displayedArticles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!isFiltered) {
-      return getArticlesForPage(currentPage);
+      const start = (currentPage - 1) * PAGE_SIZE;
+      return articles.slice(start, start + PAGE_SIZE);
     }
-    return ARTICLES.filter((article) => {
+    return articles.filter((article) => {
       const matchesCat =
         activeCategory === 'all' || article.category === activeCategory;
       if (!matchesCat) return false;
@@ -98,22 +143,22 @@ export default function App() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [activeCategory, searchQuery, currentPage, isFiltered]);
+  }, [articles, activeCategory, searchQuery, currentPage, isFiltered]);
 
   const relatedArticles = useMemo(() => {
     if (!selectedArticle) return [];
-    const sameCat = ARTICLES.filter(
+    const sameCat = articles.filter(
       (a) => a.id !== selectedArticle.id && a.category === selectedArticle.category
     );
-    const others = ARTICLES.filter(
+    const others = articles.filter(
       (a) => a.id !== selectedArticle.id && a.category !== selectedArticle.category
     );
     return [...sameCat, ...others].slice(0, 4);
-  }, [selectedArticle]);
+  }, [articles, selectedArticle]);
 
   const bookmarkedArticles = useMemo(
-    () => ARTICLES.filter((a) => bookmarks.includes(a.id)),
-    [bookmarks]
+    () => articles.filter((a) => bookmarks.includes(a.id)),
+    [articles, bookmarks]
   );
 
   const handleGoHome = () => {
@@ -169,7 +214,11 @@ export default function App() {
     });
   };
 
-  const handleSocialClick = (network: string) => {
+  const handleSocialClick = (network: string, url?: string) => {
+    if (url && url.trim()) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
     showToast(`ThinkSanglikar ${network} पेजवर लवकरच भेट द्या`);
   };
 
@@ -180,7 +229,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-surface-ground text-on-surface font-body">
+      <IntroOverlay intro={introSettings} />
+
       <TopBar
+        categories={categories}
+        site={siteSettings}
         activeCategory={activeCategory}
         onSelectCategory={handleSelectCategory}
         onGoHome={handleGoHome}
@@ -282,13 +335,13 @@ export default function App() {
                 )}
 
                 {/* Pagination */}
-                {!isFiltered && (
+                {!isFiltered && totalPages > 1 && (
                   <nav
                     aria-label="Pagination"
                     className="pt-4 flex items-center justify-between"
                   >
                     <div className="flex items-center gap-2">
-                      {Array.from({ length: TOTAL_PAGES }, (_, idx) => {
+                      {Array.from({ length: totalPages }, (_, idx) => {
                         const page = idx + 1;
                         const isActive = currentPage === page;
                         return (
@@ -313,12 +366,12 @@ export default function App() {
                       type="button"
                       onClick={() =>
                         handlePageChange(
-                          currentPage < TOTAL_PAGES ? currentPage + 1 : 1
+                          currentPage < totalPages ? currentPage + 1 : 1
                         )
                       }
                       className="inline-flex items-center gap-1 px-4 py-2 border border-outline-strong bg-surface text-on-surface rounded font-label text-xs font-semibold hover:bg-surface-ground hover:border-primary hover:text-primary transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
-                      <span>{currentPage < TOTAL_PAGES ? 'NEXT' : 'FIRST'}</span>
+                      <span>{currentPage < totalPages ? 'NEXT' : 'FIRST'}</span>
                       <ChevronRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </nav>
@@ -332,17 +385,18 @@ export default function App() {
             searchQuery={searchQuery}
             onSearchChange={handleSearchChange}
             searchInputRef={searchInputRef}
-            popularPosts={POPULAR_POSTS}
+            popularPosts={popularPosts}
             onOpenArticle={handleOpenArticle}
           />
         </div>
       </main>
 
       {/* Trending Now Strip */}
-      <TrendingStrip posts={TRENDING_POSTS} onOpenArticle={handleOpenArticle} />
+      <TrendingStrip posts={trendingPosts} onOpenArticle={handleOpenArticle} />
 
       {/* Footer */}
       <Footer
+        site={siteSettings}
         onGoHome={handleGoHome}
         onOpenModal={setActiveModal}
         onSocialClick={handleSocialClick}
@@ -351,6 +405,7 @@ export default function App() {
       {/* Utility Modal (Contact, Privacy Policy, Saved Articles) */}
       <UtilityModal
         modal={activeModal}
+        site={siteSettings}
         onClose={() => setActiveModal(null)}
         bookmarkedArticles={bookmarkedArticles}
         onOpenArticle={handleOpenArticle}

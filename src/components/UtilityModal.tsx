@@ -1,10 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Bookmark, CheckCircle2, Mail, MapPin, Trash2, X } from 'lucide-react';
-import { ActiveModal, Article } from '../types';
+import { ActiveModal, Article, SiteSettings } from '../types';
+import { submitContactMessage } from '../lib/contentStore';
 import { ArticleImage } from './ArticleImage';
 
 interface UtilityModalProps {
   modal: ActiveModal;
+  site: SiteSettings;
   onClose: () => void;
   bookmarkedArticles: Article[];
   onOpenArticle: (article: Article) => void;
@@ -13,6 +15,7 @@ interface UtilityModalProps {
 
 export function UtilityModal({
   modal,
+  site,
   onClose,
   bookmarkedArticles,
   onOpenArticle,
@@ -21,6 +24,7 @@ export function UtilityModal({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
@@ -38,9 +42,12 @@ export function UtilityModal({
 
   if (!modal) return null;
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !message.trim()) return;
+    setSubmitting(true);
+    await submitContactMessage({ name, email, message });
+    setSubmitting(false);
     setSubmitted(true);
     setName('');
     setEmail('');
@@ -79,17 +86,17 @@ export function UtilityModal({
           {modal === 'contact' && (
             <div className="flex flex-col gap-5">
               <p className="font-body text-[15px] text-on-surface-variant leading-relaxed">
-                सांगलीचा इतिहास, पर्यटन स्थळे, व्यक्तीविशेष किंवा स्थानिक बातम्यांविषयी तुमचे लेख, सूचना आणि अभिप्राय आम्हाला नक्की कळवा.
+                {site.contactIntro}
               </p>
 
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-on-surface-variant pb-2 border-b border-outline">
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="w-4 h-4 text-primary" aria-hidden="true" />
-                  सांगली, महाराष्ट्र
+                  {site.contactLocation}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Mail className="w-4 h-4 text-primary" aria-hidden="true" />
-                  contact@thinksanglikar.in
+                  {site.contactEmail}
                 </span>
               </div>
 
@@ -119,6 +126,7 @@ export function UtilityModal({
                     <input
                       type="text"
                       required
+                      maxLength={120}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="उदा. राजेश पाटील"
@@ -132,6 +140,7 @@ export function UtilityModal({
                     <input
                       type="email"
                       required
+                      maxLength={200}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
@@ -145,6 +154,7 @@ export function UtilityModal({
                     <textarea
                       required
                       rows={4}
+                      maxLength={3000}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder="तुमचा संदेश किंवा लेख कल्पना येथे लिहा..."
@@ -161,9 +171,10 @@ export function UtilityModal({
                     </button>
                     <button
                       type="submit"
-                      className="px-5 py-2 bg-primary text-on-primary font-label text-xs font-semibold rounded-sm hover:bg-primary-hover transition-colors"
+                      disabled={submitting}
+                      className="px-5 py-2 bg-primary text-on-primary font-label text-xs font-semibold rounded-sm hover:bg-primary-hover transition-colors disabled:opacity-60"
                     >
-                      संदेश पाठवा
+                      {submitting ? 'पाठवत आहे...' : 'संदेश पाठवा'}
                     </button>
                   </div>
                 </form>
@@ -173,33 +184,14 @@ export function UtilityModal({
 
           {modal === 'privacy' && (
             <div className="space-y-4 font-body text-[15px] leading-relaxed text-on-surface-variant">
-              <p>
-                <strong className="text-on-surface">ThinkSanglikar</strong> वर आम्ही आपल्या वाचकांच्या गोपनीयतेचा आदर करतो. हे पोर्टल सांगली जिल्हा, मराठी संस्कृती, मंदिरे, ऐतिहासिक परंपरा, व्यक्तीविशेष आणि ताज्या स्थानिक बातम्यांसाठी समर्पित आहे.
-              </p>
-              <div>
-                <h3 className="font-headline text-base font-bold text-on-surface mb-1">
-                  १. माहितीची जपणूक
-                </h3>
-                <p>
-                  तुम्ही जतन केलेले लेख (Saved Articles) केवळ तुमच्या स्वतःच्या ब्राउझरमध्ये (localStorage) साठवले जातात. आम्ही कोणतीही वैयक्तिक माहिती तृतीय पक्षांना विकत किंवा शेअर करत नाही.
-                </p>
-              </div>
-              <div>
-                <h3 className="font-headline text-base font-bold text-on-surface mb-1">
-                  २. संपादकीय सामग्री
-                </h3>
-                <p>
-                  या संकेतस्थळावरील ऐतिहासिक आणि सांस्कृतिक लेख सार्वजनिक संदर्भ आणि स्थानिक परंपरेवर आधारित आहेत. कोणतीही दुरुस्ती किंवा सूचना असल्यास कृपया संपर्क विभागातून कळवावे.
-                </p>
-              </div>
-              <div>
-                <h3 className="font-headline text-base font-bold text-on-surface mb-1">
-                  ३. अद्ययावत माहिती
-                </h3>
-                <p>
-                  हे गोपनीयता धोरण आवश्यकतेनुसार अद्ययावत केले जाऊ शकते. शेवटचा बदल: २०२६.
-                </p>
-              </div>
+              {site.privacySections.map((sec, idx) => (
+                <div key={idx}>
+                  <h3 className="font-headline text-base font-bold text-on-surface mb-1">
+                    {sec.title}
+                  </h3>
+                  <p>{sec.body}</p>
+                </div>
+              ))}
             </div>
           )}
 

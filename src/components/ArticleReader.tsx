@@ -1,6 +1,7 @@
-import { ArrowLeft, Bookmark, Check, Clock, MapPin, Share2 } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Clock, ExternalLink, MapPin, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { Article, Category } from '../types';
+import { sanitizeHtml } from '../lib/sanitize';
 import { ArticleImage } from './ArticleImage';
 
 interface ArticleReaderProps {
@@ -123,6 +124,20 @@ export function ArticleReader({
               </span>
             </>
           )}
+          {article.mapLink && (
+            <>
+              <span aria-hidden="true">·</span>
+              <a
+                href={article.mapLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 normal-case tracking-normal text-[13px] font-semibold text-primary hover:underline"
+              >
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>नकाशा पहा</span>
+              </a>
+            </>
+          )}
         </div>
       </div>
 
@@ -142,13 +157,20 @@ export function ArticleReader({
       </div>
 
       {/* Body Prose */}
-      <div className="px-6 sm:px-8 py-6 max-w-prose article-prose font-body text-[16px] leading-[1.85] text-on-surface">
-        {article.body.map((paragraph, idx) => (
-          <p key={idx} className="text-pretty">
-            {paragraph}
-          </p>
-        ))}
-      </div>
+      {article.bodyHtml ? (
+        <div
+          className="px-6 sm:px-8 py-6 max-w-prose article-prose font-body text-[16px] leading-[1.85] text-on-surface [&_h2]:font-headline [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:font-headline [&_h3]:text-lg [&_h3]:font-bold [&_h3]:mt-4 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-3 [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-primary [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-4"
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(article.bodyHtml) }}
+        />
+      ) : (
+        <div className="px-6 sm:px-8 py-6 max-w-prose article-prose font-body text-[16px] leading-[1.85] text-on-surface">
+          {article.body.map((paragraph, idx) => (
+            <p key={idx} className="text-pretty">
+              {paragraph}
+            </p>
+          ))}
+        </div>
+      )}
 
       {/* Key Highlights */}
       {article.highlights && article.highlights.length > 0 && (
