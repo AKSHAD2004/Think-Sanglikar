@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Bookmark, Menu, Search, X } from 'lucide-react';
 import { ActiveModal, Category, CategoryFilter, CategoryItem, SiteSettings } from '../types';
 import { FacebookIcon, InstagramIcon, YouTubeIcon } from './SocialIcons';
@@ -27,6 +27,18 @@ export function TopBar({
   bookmarkCount,
 }: TopBarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const lastLogoTapRef = useRef<number>(0);
+
+  const handleLogoClick = () => {
+    const now = Date.now();
+    if (now - lastLogoTapRef.current < 350) {
+      lastLogoTapRef.current = 0;
+      window.location.href = '/admin';
+      return;
+    }
+    lastLogoTapRef.current = now;
+    onGoHome();
+  };
 
   const handleCategoryClick = (cat: Category) => {
     onSelectCategory(cat);
@@ -127,7 +139,7 @@ export function TopBar({
           {/* Brand Logo */}
           <button
             type="button"
-            onClick={onGoHome}
+            onClick={handleLogoClick}
             aria-label="ThinkSanglikar Home"
             className="flex items-center gap-2 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
           >
