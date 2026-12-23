@@ -222,7 +222,12 @@ export default function AdminApp() {
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
+    if (!isSupabaseConfigured || !supabase) {
+      setAuthError(
+        'लॉगिन करण्यासाठी कृपया .env.local किंवा Vercel मध्ये VITE_SUPABASE_URL आणि VITE_SUPABASE_ANON_KEY सेट करा.'
+      );
+      return;
+    }
     setAuthError(null);
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
@@ -270,29 +275,6 @@ export default function AdminApp() {
     return { published, drafts, activeCats, activeMedia, trashCount, recent };
   }, [articles, categories, media]);
 
-  if (!isSupabaseConfigured) {
-    return (
-      <div className="min-h-screen bg-surface-ground flex items-center justify-center p-4">
-        <div className="max-w-lg w-full bg-surface border border-outline rounded-md p-6 space-y-3">
-          <h1 className="font-headline text-xl font-bold text-primary">
-            Supabase कॉन्फिगरेशन आवश्यक आहे
-          </h1>
-          <p className="text-sm text-on-surface-variant">
-            प्रशासक पॅनेल वापरण्यासाठी कृपया <code className="bg-surface-ground px-1">.env.local</code> किंवा Vercel Environment Variables मध्ये{' '}
-            <code className="bg-surface-ground px-1">VITE_SUPABASE_URL</code> आणि{' '}
-            <code className="bg-surface-ground px-1">VITE_SUPABASE_ANON_KEY</code> जोडा.
-          </p>
-          <a
-            href="/"
-            className="inline-block px-4 py-2 bg-primary text-on-primary text-xs font-semibold rounded"
-          >
-            मुख्य संकेतस्थळावर जा (Go to Website)
-          </a>
-        </div>
-      </div>
-    );
-  }
-
   if (authLoading) {
     return (
       <div className="min-h-screen bg-surface-ground flex items-center justify-center text-sm text-on-surface-muted">
@@ -316,6 +298,17 @@ export default function AdminApp() {
               फक्त अधिकृत प्रशासकांसाठी (Authorized Admins Only)
             </p>
           </div>
+
+          {!isSupabaseConfigured && (
+            <div className="p-3 bg-amber/15 border border-amber text-amber-deep text-xs rounded space-y-1">
+              <div className="font-bold">Supabase कॉन्फिगरेशन बाकी आहे</div>
+              <div>
+                लॉगिन सुरू करण्यासाठी <code className="bg-surface px-1 rounded">.env.local</code> किंवा Vercel मध्ये{' '}
+                <code className="bg-surface px-1 rounded">VITE_SUPABASE_URL</code> आणि{' '}
+                <code className="bg-surface px-1 rounded">VITE_SUPABASE_ANON_KEY</code> जोडा.
+              </div>
+            </div>
+          )}
 
           {authError && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded">

@@ -31,9 +31,9 @@ export function TopBar({
 
   const handleLogoClick = () => {
     const now = Date.now();
-    if (now - lastLogoTapRef.current < 350) {
+    if (now - lastLogoTapRef.current < 450) {
       lastLogoTapRef.current = 0;
-      window.location.href = '/admin';
+      window.location.assign('/admin');
       return;
     }
     lastLogoTapRef.current = now;
